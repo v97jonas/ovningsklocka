@@ -43,13 +43,31 @@
       <label class="upload-card photo-upload-card" for="photo-file">
         <span class="upload-icon photo-icon" aria-hidden="true">▧</span>
         <span class="upload-title">Ta en bild av tabellen</span>
-        <span class="upload-help">Fotografera Excel-rubrikerna <b>text</b>, <b>tid</b> och <b>färg</b>. Bilden läses lokalt på enheten.</span>
+        <span class="upload-help">Fotografera Excel-rubrikerna <b>text</b>, <b>tid</b> och <b>färg</b>. Markera kalkylbladet före läsning; bilden stannar på enheten.</span>
         <span class="upload-button photo-button">Välj bild eller öppna kameran</span>
         <input id="photo-file" type="file" accept="image/*" capture="environment">
       </label>
       <a class="sample-link" href="./ovningar-exempel.csv" download>Ladda ner en exempelfil</a>
       <p class="file-status" id="file-status" role="status" hidden></p>
       <p class="photo-status" id="photo-status" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section class="crop-review" id="crop-review" hidden>
+      <div class="review-heading">
+        <p class="eyebrow">BESKÄR BILDEN</p>
+        <h1>Markera kalkylbladet.</h1>
+        <p class="intro-copy">Dra över tabellen för att utesluta knappar, text och annat runtomkring. Ta med rubrikraden och alla övningar.</p>
+      </div>
+      <div class="crop-canvas-wrap">
+        <canvas id="crop-canvas" aria-label="Bild att beskära. Dra för att markera kalkylbladet."></canvas>
+      </div>
+      <p class="crop-status" id="crop-status" role="status" hidden></p>
+      <div class="crop-actions">
+        <button class="control-secondary" id="cancel-crop" type="button">Tillbaka</button>
+        <button class="control-secondary" id="reset-crop" type="button">Återställ markering</button>
+        <button class="control-secondary" id="read-full-image" type="button">Läs hela bilden</button>
+        <button class="control-primary" id="read-crop" type="button">Läs markerat område</button>
+      </div>
     </section>
 
     <section class="review" id="review" hidden>

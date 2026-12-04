@@ -25,6 +25,7 @@ body {
 
 button, input { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: wait; opacity: .58; }
 
 .app {
   display: flex;
@@ -222,6 +223,51 @@ h1 {
   padding: 48px 0 56px;
 }
 .review[hidden] { display: none; }
+.crop-review {
+  display: flex;
+  width: min(100%, 850px);
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 auto;
+  padding: 36px 0 42px;
+}
+.crop-review[hidden] { display: none; }
+.crop-review .review-heading { margin-bottom: 18px; }
+.crop-review .review-heading h1 { font-size: clamp(30px, 5vw, 42px); }
+.crop-review .intro-copy { font-size: 14px; line-height: 1.5; }
+.crop-canvas-wrap {
+  display: grid;
+  min-height: 120px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #e8ebef;
+}
+.crop-canvas-wrap canvas {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 65vh;
+  touch-action: none;
+  cursor: crosshair;
+}
+.crop-status { margin: 12px 0 0; color: #53627a; font-size: 13px; line-height: 1.5; }
+.crop-status[hidden] { display: none; }
+.crop-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 15px; }
+.crop-actions button {
+  min-height: 46px;
+  padding: 0 15px;
+  border: 1px solid #dce2e9;
+  border-radius: 9px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+.crop-actions .control-primary { color: white; background: var(--navy); }
+.crop-actions .control-secondary { color: #53627a; background: white; }
 .review-heading { margin-bottom: 24px; }
 .review-heading h1 { font-size: clamp(30px, 5vw, 42px); }
 .review-heading .intro-copy { font-size: 14px; line-height: 1.5; }
@@ -368,6 +414,11 @@ h1 {
   .upload-card { padding: 27px 18px 24px; }
   .setup .upload-card + .upload-card { margin-top: 10px; }
   .review { padding: 32px 0 36px; }
+  .crop-review { padding: 24px 0 30px; }
+  .crop-canvas-wrap { min-height: 90px; }
+  .crop-canvas-wrap canvas { max-height: 58vh; }
+  .crop-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .crop-actions .control-primary { grid-column: 1 / -1; grid-row: 1; }
   .review-heading { margin-bottom: 18px; }
   .review-table td { padding: 6px; }
   .review-table td:first-child { min-width: 180px; }

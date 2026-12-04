@@ -7,6 +7,13 @@
   const sessionFileName = document.querySelector("#session-file-name");
   const photoInput = document.querySelector("#photo-file");
   const photoStatus = document.querySelector("#photo-status");
+  const cropReview = document.querySelector("#crop-review");
+  const cropCanvas = document.querySelector("#crop-canvas");
+  const cropStatus = document.querySelector("#crop-status");
+  const cancelCropButton = document.querySelector("#cancel-crop");
+  const resetCropButton = document.querySelector("#reset-crop");
+  const readFullImageButton = document.querySelector("#read-full-image");
+  const readCropButton = document.querySelector("#read-crop");
   const review = document.querySelector("#review");
   const reviewRows = document.querySelector("#review-rows");
   const reviewStatus = document.querySelector("#review-status");
@@ -63,6 +70,10 @@
   let lastTick = 0;
   let timerId = null;
   let tesseractPromise = null;
+  let pendingImage = null;
+  let pendingImageName = "ovningar";
+  let cropSelection = null;
+  let cropDragStart = null;
 
   function parseCsv(source) {
     const rows = [];
@@ -163,6 +174,118 @@
       document.head.append(script);
     });
     return tesseractPromise;
+  }
+
+  function drawCropPreview() {
+    if (!pendingImage) return;
+    const scale = Math.min(1, 1200 / pendingImage.naturalWidth, 900 / pendingImage.naturalHeight);
+    cropCanvas.width = Math.max(1, Math.round(pendingImage.naturalWidth * scale));
+    cropCanvas.height = Math.max(1, Math.round(pendingImage.naturalHeight * scale));
+    const context = cropCanvas.getContext("2d");
+    context.drawImage(pendingImage, 0, 0, cropCanvas.width, cropCanvas.height);
+    if (!cropSelection || !cropSelection.width || !cropSelection.height) return;
+
+    const { x, y, width, height } = cropSelection;
+    context.fillStyle = "rgba(10, 20, 35, .58)";
+    context.fillRect(0, 0, cropCanvas.width, y);
+    context.fillRect(0, y + height, cropCanvas.width, cropCanvas.height - y - height);
+    context.fillRect(0, y, x, height);
+    context.fillRect(x + width, y, cropCanvas.width - x - width, height);
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = 3;
+    context.strokeRect(x, y, width, height);
+  }
+
+  function getCanvasPoint(event) {
+    const bounds = cropCanvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(cropCanvas.width, (event.clientX - bounds.left) * cropCanvas.width / bounds.width)),
+      y: Math.max(0, Math.min(cropCanvas.height, (event.clientY - bounds.top) * cropCanvas.height / bounds.height))
+    };
+  }
+
+  function createOcrImage(useSelection) {
+    const source = pendingImage;
+    if (!source) throw new Error("Välj en bild att läsa först.");
+    if (useSelection && (!cropSelection || cropSelection.width < 20 || cropSelection.height < 20)) {
+      throw new Error("Dra över kalkylbladet i bilden för att markera området som ska läsas.");
+    }
+
+    const scaleX = source.naturalWidth / cropCanvas.width;
+    const scaleY = source.naturalHeight / cropCanvas.height;
+    const crop = useSelection ? {
+      x: cropSelection.x * scaleX,
+      y: cropSelection.y * scaleY,
+      width: cropSelection.width * scaleX,
+      height: cropSelection.height * scaleY
+    } : { x: 0, y: 0, width: source.naturalWidth, height: source.naturalHeight };
+    const resize = Math.min(2, 1800 / crop.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(crop.width * resize));
+    canvas.height = Math.max(1, Math.round(crop.height * resize));
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const gray = pixels.data[i] * 0.299 + pixels.data[i + 1] * 0.587 + pixels.data[i + 2] * 0.114;
+      const contrast = Math.max(0, Math.min(255, (gray - 128) * 1.25 + 128));
+      pixels.data[i] = contrast;
+      pixels.data[i + 1] = contrast;
+      pixels.data[i + 2] = contrast;
+    }
+    context.putImageData(pixels, 0, 0);
+    return canvas;
+  }
+
+  async function readImage(useSelection) {
+    cropStatus.hidden = true;
+    let worker;
+    let reading = false;
+    try {
+      const ocrImage = createOcrImage(useSelection);
+      reading = true;
+      cancelCropButton.disabled = true;
+      resetCropButton.disabled = true;
+      readFullImageButton.disabled = true;
+      readCropButton.disabled = true;
+      cropStatus.textContent = "Förbereder svensk textigenkänning. Första gången kan det ta en liten stund.";
+      cropStatus.hidden = false;
+      const tesseract = await loadTesseract();
+      worker = await tesseract.createWorker("swe+eng", 1, {
+        logger: (message) => {
+          if (message.status === "recognizing text" && message.progress) {
+            cropStatus.textContent = `Läser text i bilden: ${Math.round(message.progress * 100)} %`;
+          } else if (message.status) {
+            cropStatus.textContent = `Förbereder svensk textigenkänning: ${message.status}`;
+          }
+        }
+      });
+      await worker.setParameters({
+        tessedit_pageseg_mode: "6",
+        preserve_interword_spaces: "1"
+      });
+      const result = await worker.recognize(ocrImage);
+      renderReviewRows(extractExercisesFromOcr(result.data));
+      outputFilename.value = pendingImageName;
+      cropReview.hidden = true;
+      reviewStatus.hidden = true;
+      review.hidden = false;
+      pendingImage = null;
+      pendingImageName = "ovningar";
+      cropSelection = null;
+    } catch (error) {
+      cropStatus.textContent = error.message || "Kunde inte läsa bilden. Prova att markera bara kalkylbladet.";
+      cropStatus.hidden = false;
+    } finally {
+      if (worker) await worker.terminate();
+      if (reading) {
+        cancelCropButton.disabled = false;
+        resetCropButton.disabled = false;
+        readFullImageButton.disabled = false;
+        readCropButton.disabled = false;
+      }
+    }
   }
 
   function normalizeHeader(value) {
@@ -415,36 +538,68 @@
     }
   });
 
-  photoInput.addEventListener("change", async () => {
+  cropCanvas.addEventListener("pointerdown", (event) => {
+    if (!pendingImage) return;
+    cropDragStart = getCanvasPoint(event);
+    cropSelection = { x: cropDragStart.x, y: cropDragStart.y, width: 0, height: 0 };
+    cropCanvas.setPointerCapture(event.pointerId);
+  });
+  cropCanvas.addEventListener("pointermove", (event) => {
+    if (!cropDragStart) return;
+    const point = getCanvasPoint(event);
+    cropSelection = {
+      x: Math.min(cropDragStart.x, point.x),
+      y: Math.min(cropDragStart.y, point.y),
+      width: Math.abs(point.x - cropDragStart.x),
+      height: Math.abs(point.y - cropDragStart.y)
+    };
+    drawCropPreview();
+  });
+  cropCanvas.addEventListener("pointerup", () => {
+    cropDragStart = null;
+  });
+  cropCanvas.addEventListener("pointercancel", () => {
+    cropDragStart = null;
+  });
+  resetCropButton.addEventListener("click", () => {
+    cropSelection = null;
+    drawCropPreview();
+    cropStatus.hidden = true;
+  });
+  readCropButton.addEventListener("click", () => readImage(true));
+  readFullImageButton.addEventListener("click", () => readImage(false));
+  cancelCropButton.addEventListener("click", () => {
+    pendingImage = null;
+    cropSelection = null;
+    cropReview.hidden = true;
+    setup.hidden = false;
+    photoStatus.hidden = true;
+  });
+
+  photoInput.addEventListener("change", () => {
     const [image] = photoInput.files || [];
     if (!image) return;
-    photoStatus.textContent = "Läser bilden lokalt. Det kan ta en liten stund första gången.";
+    photoStatus.textContent = "Öppnar bilden lokalt …";
     photoStatus.hidden = false;
-    let worker;
-    try {
-      const tesseract = await loadTesseract();
-      worker = await tesseract.createWorker("swe+eng", 1, {
-        logger: (message) => {
-          if (message.status === "recognizing text" && message.progress) {
-            photoStatus.textContent = `Läser text i bilden: ${Math.round(message.progress * 100)} %`;
-          } else if (message.status) {
-            photoStatus.textContent = `Förbereder lokal textigenkänning: ${message.status}`;
-          }
-        }
-      });
-      const result = await worker.recognize(image);
-      renderReviewRows(extractExercisesFromOcr(result.data));
-      outputFilename.value = getBaseName(image.name) || "ovningar";
-      photoStatus.hidden = true;
-      reviewStatus.hidden = true;
-      setup.hidden = true;
-      review.hidden = false;
-    } catch (error) {
-      photoStatus.textContent = error.message || "Kunde inte läsa bilden. Prova igen med en tydligare bild.";
-    } finally {
-      if (worker) await worker.terminate();
+    const imageUrl = URL.createObjectURL(image);
+    const preview = new Image();
+    preview.onload = () => {
+      URL.revokeObjectURL(imageUrl);
+      pendingImage = preview;
+      pendingImageName = normalizeFileName(getBaseName(image.name)) || "ovningar";
+      cropSelection = null;
+      drawCropPreview();
       photoInput.value = "";
-    }
+      photoStatus.hidden = true;
+      setup.hidden = true;
+      cropReview.hidden = false;
+    };
+    preview.onerror = () => {
+      URL.revokeObjectURL(imageUrl);
+      photoStatus.textContent = "Bilden kunde inte öppnas. Prova en annan bild.";
+      photoInput.value = "";
+    };
+    preview.src = imageUrl;
   });
 
   saveCsvButton.addEventListener("click", () => {

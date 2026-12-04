@@ -26,7 +26,7 @@ Se `ovningar-exempel.csv` för en färdig exempelfil.
 
 ## Läsa in en bild
 
-På telefonen kan du välja **Ta en bild av tabellen** för att öppna kameran eller välja en befintlig bild. Ta bilden rakt framifrån så att rubrikraden `text`, `tid`, `färg` och alla övningsrader syns tydligt. Textigenkänningen körs lokalt på enheten. Första gången hämtas OCR-biblioteket och språkmodellen från internet; själva bilden lämnar aldrig enheten. Granska och rätta de avlästa värdena innan du sparar dem som CSV eller startar klockan.
+På telefonen kan du välja **Ta en bild av tabellen** för att öppna kameran eller välja en befintlig bild. Efter att bilden öppnats kan du dra över kalkylbladet för att markera bara tabellen och utesluta knappar, text och annat runtomkring. Ta med rubrikraden `text`, `tid`, `färg` och alla övningsrader. Appen förstorar och förbättrar kontrasten i det markerade området före svensk textigenkänning. Textigenkänningen körs lokalt på enheten. Första gången hämtas OCR-biblioteket och språkmodellen från internet; själva bilden lämnar aldrig enheten. Granska och rätta de avlästa värdena innan du sparar dem som CSV eller startar klockan.
 
 ## Starta på datorn
 
