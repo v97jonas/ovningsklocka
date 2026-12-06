@@ -1,4 +1,5 @@
 (() => {
+  const ocrTools = window.OvningsklockaOcr;
   const fileInput = document.querySelector("#csv-file");
   const fileStatus = document.querySelector("#file-status");
   const setup = document.querySelector("#setup");
@@ -75,47 +76,8 @@
   let cropSelection = null;
   let cropDragStart = null;
 
-  function parseCsv(source) {
-    const rows = [];
-    let row = [];
-    let field = "";
-    let quoted = false;
-
-    for (let i = 0; i < source.length; i += 1) {
-      const character = source[i];
-      if (quoted) {
-        if (character === '"' && source[i + 1] === '"') {
-          field += '"';
-          i += 1;
-        } else if (character === '"') {
-          quoted = false;
-        } else {
-          field += character;
-        }
-      } else if (character === '"') {
-        quoted = true;
-      } else if (character === "," || character === ";" || character === "\t") {
-        row.push(field.trim());
-        field = "";
-      } else if (character === "\n" || character === "\r") {
-        if (character === "\r" && source[i + 1] === "\n") i += 1;
-        row.push(field.trim());
-        if (row.some((cell) => cell !== "")) rows.push(row);
-        row = [];
-        field = "";
-      } else {
-        field += character;
-      }
-    }
-
-    if (quoted) throw new Error("CSV-filen innehåller ett citattecken som inte stängts.");
-    row.push(field.trim());
-    if (row.some((cell) => cell !== "")) rows.push(row);
-    return rows;
-  }
-
   function parseExercises(source) {
-    const rows = parseCsv(source.replace(/^\uFEFF/, ""));
+    const rows = ocrTools.parseCsv(source);
     if (!rows.length) throw new Error("CSV-filen är tom.");
 
     const normalized = rows[0].map((cell) => cell.toLocaleLowerCase("sv-SE").trim());
@@ -211,31 +173,7 @@
       throw new Error("Dra över kalkylbladet i bilden för att markera området som ska läsas.");
     }
 
-    const scaleX = source.naturalWidth / cropCanvas.width;
-    const scaleY = source.naturalHeight / cropCanvas.height;
-    const crop = useSelection ? {
-      x: cropSelection.x * scaleX,
-      y: cropSelection.y * scaleY,
-      width: cropSelection.width * scaleX,
-      height: cropSelection.height * scaleY
-    } : { x: 0, y: 0, width: source.naturalWidth, height: source.naturalHeight };
-    const resize = Math.min(2, 1800 / crop.width);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(crop.width * resize));
-    canvas.height = Math.max(1, Math.round(crop.height * resize));
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
-
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const gray = pixels.data[i] * 0.299 + pixels.data[i + 1] * 0.587 + pixels.data[i + 2] * 0.114;
-      const contrast = Math.max(0, Math.min(255, (gray - 128) * 1.25 + 128));
-      pixels.data[i] = contrast;
-      pixels.data[i + 1] = contrast;
-      pixels.data[i + 2] = contrast;
-    }
-    context.putImageData(pixels, 0, 0);
-    return canvas;
+    return ocrTools.createOcrImage(source, useSelection ? cropSelection : null, cropCanvas);
   }
 
   async function readImage(useSelection) {
@@ -263,10 +201,18 @@
       });
       await worker.setParameters({
         tessedit_pageseg_mode: "6",
-        preserve_interword_spaces: "1"
+        preserve_interword_spaces: "1",
+        user_defined_dpi: "300"
       });
       const result = await worker.recognize(ocrImage);
-      renderReviewRows(extractExercisesFromOcr(result.data));
+      const rows = ocrTools.extractExercisesFromOcr(result.data);
+      renderReviewRows(rows);
+      const uncertainCount = rows.filter((row) => row.uncertain).length;
+      reviewStatus.classList.toggle("review-warning", uncertainCount > 0);
+      reviewStatus.textContent = uncertainCount
+        ? `${uncertainCount} rad${uncertainCount === 1 ? "" : "er"} är osäker${uncertainCount === 1 ? "" : "a"} och markerad${uncertainCount === 1 ? "" : "e"}. Kontrollera dem manuellt innan du startar eller sparar.`
+        : "Kontrollera ändå de avlästa värdena innan du startar eller sparar.";
+      reviewStatus.hidden = false;
       outputFilename.value = pendingImageName;
       cropReview.hidden = true;
       reviewStatus.hidden = true;
@@ -288,61 +234,14 @@
     }
   }
 
-  function normalizeHeader(value) {
-    return value.toLocaleLowerCase("sv-SE").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z]/g, "");
-  }
-
-  function extractExercisesFromOcr(data) {
-    const lines = data.lines || [];
-    const headerCandidates = lines.map((line) => {
-      const words = (line.words || []).map((word) => ({
-        key: normalizeHeader(word.text),
-        center: (word.bbox.x0 + word.bbox.x1) / 2
-      }));
-      const columns = {};
-      words.forEach((word) => {
-        if (["text", "tid", "farg"].includes(word.key)) columns[word.key] = word.center;
-      });
-      return { line, columns };
-    });
-    const header = headerCandidates.find(({ columns }) =>
-      Number.isFinite(columns.text) && Number.isFinite(columns.tid) && Number.isFinite(columns.farg)
-    );
-    if (!header) {
-      throw new Error("Hittade inte rubrikerna text, tid och färg i bilden. Ta en tydligare bild där rubrikraden syns.");
-    }
-
-    const orderedColumns = Object.entries(header.columns).sort((a, b) => a[1] - b[1]);
-    const boundaries = orderedColumns.slice(0, -1).map((column, i) =>
-      (column[1] + orderedColumns[i + 1][1]) / 2
-    );
-    const headerBottom = header.line.bbox.y1;
-    const rows = [];
-    lines.filter((line) => line.bbox.y0 >= headerBottom && line !== header.line).forEach((line) => {
-      const cells = { text: [], tid: [], farg: [] };
-      (line.words || []).forEach((word) => {
-        const x = (word.bbox.x0 + word.bbox.x1) / 2;
-        const columnIndex = boundaries.findIndex((boundary) => x < boundary);
-        const column = orderedColumns[columnIndex < 0 ? orderedColumns.length - 1 : columnIndex][0];
-        cells[column].push({ x, text: word.text });
-      });
-      const row = {};
-      Object.entries(cells).forEach(([key, words]) => {
-        row[key] = words.sort((a, b) => a.x - b.x).map((word) => word.text).join(" ").trim();
-      });
-      if (row.text || row.tid || row.farg) {
-        rows.push({ text: row.text, duration: row.tid, color: row.farg });
-      }
-    });
-    if (!rows.length) throw new Error("Hittade inga övningar under rubrikraden.");
-    return rows;
-  }
-
   function renderReviewRows(rows) {
     reviewRows.replaceChildren();
     rows.forEach((exercise, index) => {
       const row = document.createElement("tr");
+      if (exercise.uncertain) {
+        row.classList.add("ocr-uncertain");
+        row.setAttribute("aria-label", `Osäker OCR-tolkning, rad ${index + 1}. Kontrollera manuellt.`);
+      }
       [
         ["text", exercise.text, "Övningens text"],
         ["duration", exercise.duration, "Tid i sekunder"],
@@ -371,11 +270,7 @@
   }
 
   function buildCsv(rows) {
-    const escapeCell = (value) => `"${String(value).replace(/"/g, '""')}"`;
-    return [
-      ["text", "tid", "färg"],
-      ...rows.map((row) => [row.text, row.duration, row.color])
-    ].map((row) => row.map(escapeCell).join(",")).join("\r\n");
+    return ocrTools.buildCsv(rows);
   }
 
   function validateReview() {
@@ -388,7 +283,7 @@
   }
 
   function downloadCsv(baseName, rows) {
-    const blob = new Blob(["\uFEFF", buildCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([buildCsv(rows)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -604,6 +499,7 @@
 
   saveCsvButton.addEventListener("click", () => {
     reviewStatus.hidden = true;
+    reviewStatus.classList.remove("review-warning");
     try {
       const { baseName, rows } = validateReview();
       downloadCsv(baseName, rows);
@@ -617,6 +513,7 @@
 
   useOcrButton.addEventListener("click", () => {
     reviewStatus.hidden = true;
+    reviewStatus.classList.remove("review-warning");
     try {
       const { baseName, parsed } = validateReview();
       startSession(parsed, baseName);

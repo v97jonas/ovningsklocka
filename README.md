@@ -23,10 +23,15 @@ Röd övning,30,"hsl(0, 100%, 50%)"
 
 CSV-filer med komma, semikolon eller tabb som kolumnavgränsare stöds.
 Se `ovningar-exempel.csv` för en färdig exempelfil.
+CSV-exporten använder semikolon, rubrikerna `Text;Tid;Färg` och UTF-8 med BOM.
 
 ## Läsa in en bild
 
-På telefonen kan du välja **Ta en bild av tabellen** för att öppna kameran eller välja en befintlig bild. Efter att bilden öppnats kan du dra över kalkylbladet för att markera bara tabellen och utesluta knappar, text och annat runtomkring. Ta med rubrikraden `text`, `tid`, `färg` och alla övningsrader. Appen förstorar och förbättrar kontrasten i det markerade området före svensk textigenkänning. Textigenkänningen körs lokalt på enheten. Första gången hämtas OCR-biblioteket och språkmodellen från internet; själva bilden lämnar aldrig enheten. Granska och rätta de avlästa värdena innan du sparar dem som CSV eller startar klockan.
+På telefonen kan du välja **Ta en bild av tabellen** för att öppna kameran eller välja en befintlig bild. Efter att bilden öppnats kan du dra över kalkylbladet för att markera bara tabellen och utesluta knappar, text och annat runtomkring. Ta med rubrikraden `text`, `tid`, `färg` och alla övningsrader. Appen justerar kontrast vid behov, filtrerar tydligt bildbrus och korrigerar mindre rotationer före svensk/engelsk textigenkänning. Osäkra rader markeras för manuell kontroll och raderas inte. Textigenkänningen körs lokalt på enheten. Första gången hämtas OCR-biblioteket och språkmodellen från internet; själva bilden lämnar aldrig enheten. Granska och rätta de avlästa värdena innan du sparar dem som CSV eller startar klockan.
+
+## Tester
+
+Öppna `tests/ocr-tests.html` i en webbläsare. Testerna kontrollerar OCR-kolumner och radgruppering, osäkra rader samt CSV-format och återinläsning.
 
 ## Starta på datorn
 

@@ -1,8 +1,9 @@
-const CACHE_NAME = "ovningsklocka-v3";
+const CACHE_NAME = "ovningsklocka-v4";
 const APP_FILES = [
   "./",
   "./index.html",
   "./styles.css",
+  "./ocr.js",
   "./app.js",
   "./manifest.json",
   "./icon.svg",
