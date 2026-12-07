@@ -1,4 +1,4 @@
-const CACHE_NAME = "ovningsklocka-v4";
+const CACHE_NAME = "ovningsklocka-v6";
 const APP_FILES = [
   "./",
   "./index.html",

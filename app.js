@@ -8,6 +8,9 @@
   const sessionFileName = document.querySelector("#session-file-name");
   const photoInput = document.querySelector("#photo-file");
   const photoStatus = document.querySelector("#photo-status");
+  const scannedText = document.querySelector("#scanned-text");
+  const readPastedTextButton = document.querySelector("#read-pasted-text");
+  const pasteStatus = document.querySelector("#paste-status");
   const cropReview = document.querySelector("#crop-review");
   const cropCanvas = document.querySelector("#crop-canvas");
   const cropStatus = document.querySelector("#crop-status");
@@ -215,7 +218,6 @@
       reviewStatus.hidden = false;
       outputFilename.value = pendingImageName;
       cropReview.hidden = true;
-      reviewStatus.hidden = true;
       review.hidden = false;
       pendingImage = null;
       pendingImageName = "ovningar";
@@ -495,6 +497,26 @@
       photoInput.value = "";
     };
     preview.src = imageUrl;
+  });
+
+  readPastedTextButton.addEventListener("click", () => {
+    pasteStatus.hidden = true;
+    try {
+      const rows = ocrTools.parsePastedExercises(scannedText.value);
+      renderReviewRows(rows);
+      const uncertainCount = rows.filter((row) => row.uncertain).length;
+      reviewStatus.classList.toggle("review-warning", uncertainCount > 0);
+      reviewStatus.textContent = uncertainCount
+        ? `${uncertainCount} rad${uncertainCount === 1 ? "" : "er"} behöver kontrolleras. Saknad tid kan fyllas i manuellt.`
+        : "Kontrollera de inklistrade värdena innan du startar eller sparar.";
+      reviewStatus.hidden = false;
+      outputFilename.value = "skannade-ovningar";
+      setup.hidden = true;
+      review.hidden = false;
+    } catch (error) {
+      pasteStatus.textContent = error.message || "Kunde inte läsa den inklistrade texten.";
+      pasteStatus.hidden = false;
+    }
   });
 
   saveCsvButton.addEventListener("click", () => {

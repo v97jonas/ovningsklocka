@@ -60,6 +60,110 @@
     return /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
   }
 
+  function parsePastedExercises(source) {
+    const rows = parseCsv(source);
+    if (!rows.length) throw new Error("Klistra in den skannade texten först.");
+
+    const normalizedRows = rows.map((row) => row.map(normalizeHeader));
+    const headerIndex = normalizedRows.findIndex((row) =>
+      row.includes("text") && row.includes("tid") && row.includes("farg")
+    );
+    if (headerIndex >= 0) {
+      const header = normalizedRows[headerIndex];
+      const textIndex = header.indexOf("text");
+      const timeIndex = header.indexOf("tid");
+      const colorIndex = header.indexOf("farg");
+      const exercises = rows.slice(headerIndex + 1)
+        .filter((row) => row.some((cell) => cell.trim()))
+        .map((row) => {
+          const text = row[textIndex] || "";
+          const duration = row[timeIndex] || "";
+          const color = row[colorIndex] || "";
+          return {
+            text,
+            duration,
+            color,
+            uncertain: !text || !isPositiveInteger(duration) || !isColor(color)
+          };
+        });
+      if (!exercises.length) throw new Error("Hittade inga övningar efter rubrikraden.");
+      return exercises;
+    }
+
+    if (rows.some((row) => row.length > 1)) {
+      throw new Error("Tabellen behöver rubrikerna Text, Tid och Färg på samma rad.");
+    }
+
+    const lines = source.split(/\r\n?|\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const exercises = [];
+    let textParts = [];
+    let pending = null;
+    const tokenPattern = /#[\da-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|[^\s,;]+/gi;
+
+    lines.forEach((line) => {
+      const headerWords = line.split(/\s+/).map(normalizeHeader);
+      if (headerWords.includes("text") && headerWords.includes("tid")
+        && headerWords.includes("farg")) return;
+
+      const tokens = line.match(tokenPattern) || [];
+      const durationIndex = tokens.findIndex((token) => /^\d+$/.test(token));
+      const colorIndex = tokens.findIndex((token, index) => index !== durationIndex && isColor(token));
+      if (durationIndex >= 0 && colorIndex >= 0) {
+        const text = [
+          ...textParts,
+          ...tokens.filter((_, index) => index !== durationIndex && index !== colorIndex)
+        ].join(" ").trim();
+        const duration = tokens[durationIndex];
+        const color = tokens[colorIndex];
+        exercises.push({
+          text,
+          duration,
+          color,
+          uncertain: !text || !isPositiveInteger(duration) || !isColor(color)
+        });
+        textParts = [];
+        pending = null;
+      } else if (durationIndex >= 0) {
+        const text = [...textParts, ...tokens.filter((_, index) => index !== durationIndex)].join(" ").trim();
+        if (pending) exercises.push({ ...pending, uncertain: true });
+        pending = { text, duration: tokens[durationIndex], color: "", uncertain: true };
+        textParts = [];
+      } else if (colorIndex >= 0) {
+        const text = [
+          ...textParts,
+          ...tokens.filter((_, index) => index !== colorIndex)
+        ].join(" ").trim();
+        const exercise = {
+          text: [pending?.text, text].filter(Boolean).join(" ").trim(),
+          duration: pending?.duration || "",
+          color: tokens[colorIndex],
+          uncertain: !pending || !isPositiveInteger(pending.duration) || !text && !pending.text
+        };
+        exercises.push(exercise);
+        pending = null;
+        textParts = [];
+      } else {
+        textParts.push(line);
+      }
+    });
+
+    if (pending) exercises.push(pending);
+    if (textParts.length) {
+      exercises.push({
+        text: textParts.join(" ").trim(),
+        duration: "",
+        color: "",
+        uncertain: true
+      });
+    }
+    if (!exercises.length) {
+      throw new Error("Kunde inte hitta några övningar. Klistra in en tabell med rubrikerna Text, Tid och Färg, eller en rad per övning.");
+    }
+    return exercises;
+  }
+
   function validWord(word) {
     return word && word.bbox
       && [word.bbox.x0, word.bbox.x1, word.bbox.y0, word.bbox.y1].every(Number.isFinite)
@@ -84,6 +188,28 @@
     const sorted = [...values].sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  }
+
+  function joinColumnWords(words) {
+    const lines = [];
+    [...words].sort((a, b) => a.y - b.y).forEach((item) => {
+      const line = lines.find((candidate) =>
+        Math.abs(candidate.centerY - item.y) <= Math.max(3, Math.min(candidate.height, item.height) * 0.65)
+      );
+      if (line) {
+        line.items.push(item);
+        line.centerY = line.items.reduce((sum, entry) => sum + entry.y, 0) / line.items.length;
+        line.height = line.items.reduce((sum, entry) => sum + entry.height, 0) / line.items.length;
+      } else {
+        lines.push({ items: [item], centerY: item.y, height: item.height });
+      }
+    });
+    return lines
+      .sort((a, b) => a.centerY - b.centerY)
+      .flatMap((line) => line.items.sort((a, b) => a.x - b.x))
+      .map(({ word }) => word.text)
+      .join(" ")
+      .trim();
   }
 
   function extractExercisesFromOcr(data) {
@@ -158,38 +284,86 @@
       })
       .filter(({ x, y }) => x >= tableLeft && x <= tableRight
         && y > headerCenterY + Math.max(2, headerHeight * 0.65))
-      .sort((a, b) => a.y - b.y);
+      .map((item) => {
+        const column = boundaries.findIndex((boundary) => item.x < boundary);
+        const detectedColumn = column < 0 ? 2 : column;
+        const isTimeValue = /^\d+$/.test(item.word.text.trim());
+        return {
+          ...item,
+          column: detectedColumn === 1 && !isTimeValue ? 0 : detectedColumn
+        };
+      });
 
-    const groups = [];
-    words.forEach((item) => {
-      const group = groups
-        .map((candidate) => ({
-          candidate,
-          distance: Math.abs(candidate.centerY - item.y),
-          tolerance: Math.max(4, Math.min(candidate.height, item.height) * 0.65)
-        }))
-        .filter(({ distance, tolerance }) => distance <= tolerance)
-        .sort((a, b) => a.distance - b.distance)[0]?.candidate;
-      if (group) {
-        group.items.push(item);
-        group.centerY = group.items.reduce((sum, entry) => sum + entry.y, 0) / group.items.length;
-        group.height = group.items.reduce((sum, entry) => sum + entry.height, 0) / group.items.length;
+    const markers = words.filter(({ column, word }) =>
+      (column === 1 && /^\d+$/.test(word.text.trim()))
+      || (column === 2 && isColor(word.text))
+    ).sort((a, b) => a.y - b.y);
+    const anchors = [];
+    markers.forEach((marker) => {
+      const anchor = anchors.find((candidate) =>
+        Math.abs(candidate.centerY - marker.y) <= Math.max(5, Math.min(candidate.height, marker.height) * 0.8)
+      );
+      if (anchor) {
+        anchor.markers.push(marker);
+        anchor.centerY = anchor.markers.reduce((sum, item) => sum + item.y, 0) / anchor.markers.length;
+        anchor.height = anchor.markers.reduce((sum, item) => sum + item.height, 0) / anchor.markers.length;
       } else {
-        groups.push({ items: [item], centerY: item.y, height: item.height });
+        anchors.push({ markers: [marker], centerY: marker.y, height: marker.height });
       }
     });
+    anchors.sort((a, b) => a.centerY - b.centerY);
 
-    const rows = groups.map(({ items }) => {
-      const cells = [[], [], []];
-      items.forEach((item) => {
-        const column = boundaries.findIndex((boundary) => item.x < boundary);
-        cells[column < 0 ? 2 : column].push(item);
+    if (anchors.length) {
+      const textLines = [];
+      words.filter(({ column }) => column === 0).sort((a, b) => a.y - b.y).forEach((item) => {
+        const textLine = textLines.find((candidate) =>
+          Math.abs(candidate.centerY - item.y) <= Math.max(4, Math.min(candidate.height, item.height) * 0.8)
+        );
+        if (textLine) {
+          textLine.items.push(item);
+          textLine.centerY = textLine.items.reduce((sum, entry) => sum + entry.y, 0) / textLine.items.length;
+          textLine.height = textLine.items.reduce((sum, entry) => sum + entry.height, 0) / textLine.items.length;
+        } else {
+          textLines.push({ items: [item], centerY: item.y, height: item.height });
+        }
       });
-      const values = cells.map((cell) => cell
-        .sort((a, b) => a.x - b.x)
-        .map(({ word }) => word.text)
-        .join(" ")
-        .trim());
+      textLines.forEach((textLine) => {
+        const nearest = anchors.reduce((best, anchor) =>
+          Math.abs(anchor.centerY - textLine.centerY) < Math.abs(best.centerY - textLine.centerY) ? anchor : best
+        );
+        if (Math.abs(nearest.centerY - textLine.centerY) > Math.max(headerHeight * 1.5, textLine.height * 2.5)) {
+          anchors.push({ centerY: textLine.centerY, height: textLine.height, textOnly: true });
+        }
+      });
+      anchors.sort((a, b) => a.centerY - b.centerY);
+    }
+
+    if (!anchors.length) {
+      const fallbackGroups = [];
+      words.sort((a, b) => a.y - b.y).forEach((item) => {
+        const group = fallbackGroups.find((candidate) =>
+          Math.abs(candidate.centerY - item.y) <= Math.max(5, Math.min(candidate.height, item.height) * 0.8)
+        );
+        if (group) {
+          group.items.push(item);
+          group.centerY = group.items.reduce((sum, entry) => sum + entry.y, 0) / group.items.length;
+          group.height = group.items.reduce((sum, entry) => sum + entry.height, 0) / group.items.length;
+        } else {
+          fallbackGroups.push({ items: [item], centerY: item.y, height: item.height });
+        }
+      });
+      anchors.push(...fallbackGroups.map((group) => ({ centerY: group.centerY, height: group.height })));
+    }
+
+    const rows = anchors.map((anchor, index) => {
+      const previous = anchors[index - 1];
+      const next = anchors[index + 1];
+      const top = previous ? (previous.centerY + anchor.centerY) / 2 : -Infinity;
+      const bottom = next ? (anchor.centerY + next.centerY) / 2 : Infinity;
+      const items = words.filter(({ y }) => y >= top && y < bottom);
+      const cells = [[], [], []];
+      items.forEach((item) => cells[item.column].push(item));
+      const values = cells.map(joinColumnWords);
       const [text, duration, color] = values;
       const confidence = items.some(({ word }) => Number.isFinite(word.confidence) && word.confidence < 65);
       return {
@@ -384,5 +558,11 @@
     return `\uFEFF${lines.map((row) => row.map(escapeCell).join(";")).join("\r\n")}`;
   }
 
-  window.OvningsklockaOcr = Object.freeze({ parseCsv, extractExercisesFromOcr, createOcrImage, buildCsv });
+  window.OvningsklockaOcr = Object.freeze({
+    parseCsv,
+    parsePastedExercises,
+    extractExercisesFromOcr,
+    createOcrImage,
+    buildCsv
+  });
 })();
