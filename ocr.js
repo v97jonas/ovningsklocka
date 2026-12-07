@@ -12,6 +12,15 @@
     let field = "";
     let quoted = false;
     const text = source.replace(/^\uFEFF/, "");
+    const firstLine = text.split(/\r\n?|\n/, 1)[0] || "";
+    const delimiterCounts = [
+      ["\t", (firstLine.match(/\t/g) || []).length],
+      [";", (firstLine.match(/;/g) || []).length],
+      [",", (firstLine.match(/,/g) || []).length]
+    ];
+    const delimiter = delimiterCounts.reduce((best, candidate) =>
+      candidate[1] > best[1] ? candidate : best
+    )[0];
 
     for (let i = 0; i < text.length; i += 1) {
       const character = text[i];
@@ -26,7 +35,7 @@
         }
       } else if (character === '"') {
         quoted = true;
-      } else if (character === "," || character === ";" || character === "\t") {
+      } else if (character === delimiter && delimiterCounts.some(([, count]) => count > 0)) {
         row.push(field.trim());
         field = "";
       } else if (character === "\n" || character === "\r") {
