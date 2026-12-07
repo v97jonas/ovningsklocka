@@ -60,9 +60,66 @@
     return /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
   }
 
+  function splitLeadingColor(value) {
+    const text = value.trim();
+    const token = text.match(/^(#[\da-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|[^\s,;]+)/i)?.[0];
+    if (!token || !isColor(token)) return null;
+    return { color: token, remainder: text.slice(token.length).trim() };
+  }
+
+  function parseFlatTableRow(cells) {
+    const normalized = cells.map(normalizeHeader);
+    const textIndex = normalized.indexOf("text");
+    const timeIndex = normalized.indexOf("tid");
+    const colorIndex = normalized.findIndex((value, index) =>
+      index >= 2 && value.startsWith("farg")
+    );
+    if (textIndex !== 0 || timeIndex !== 1 || colorIndex !== 2) return null;
+
+    let text = cells[colorIndex].replace(/^\s*färg\b/i, "").trim();
+    let index = colorIndex + 1;
+    const exercises = [];
+    while (index < cells.length) {
+      if (!text) {
+        const nextText = cells[index]?.trim() || "";
+        if (!nextText || /^\d+$/.test(nextText)) break;
+        text = nextText;
+        index += 1;
+      }
+
+      const duration = cells[index]?.trim() || "";
+      const splitColor = splitLeadingColor(cells[index + 1] || "");
+      if (!splitColor) {
+        exercises.push({
+          text,
+          duration: /^\d+$/.test(duration) ? duration : "",
+          color: "",
+          uncertain: true
+        });
+        break;
+      }
+
+      exercises.push({
+        text,
+        duration,
+        color: splitColor.color,
+        uncertain: !text || !isPositiveInteger(duration) || !isColor(splitColor.color)
+      });
+      text = splitColor.remainder;
+      index += 2;
+    }
+
+    return exercises.length ? exercises : null;
+  }
+
   function parsePastedExercises(source) {
     const rows = parseCsv(source);
     if (!rows.length) throw new Error("Klistra in den skannade texten först.");
+
+    if (rows.length === 1) {
+      const flatRows = parseFlatTableRow(rows[0]);
+      if (flatRows) return flatRows;
+    }
 
     const normalizedRows = rows.map((row) => row.map(normalizeHeader));
     const headerIndex = normalizedRows.findIndex((row) =>
