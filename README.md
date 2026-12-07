@@ -29,7 +29,7 @@ CSV-exporten använder semikolon, rubrikerna `Text;Tid;Färg` och UTF-8 med BOM.
 
 På telefonen kan du välja **Ta en bild av tabellen** för att öppna kameran eller välja en befintlig bild. Efter att bilden öppnats kan du dra över kalkylbladet för att markera bara tabellen och utesluta knappar, text och annat runtomkring. Ta med rubrikraden `text`, `tid`, `färg` och alla övningsrader. Appen justerar kontrast vid behov, filtrerar tydligt bildbrus och korrigerar mindre rotationer före svensk/engelsk textigenkänning. Flera textrader inom samma övning slås ihop med hjälp av tidens och färgens position. Om en tid inte känns igen behålls raden med tom tid för manuell ifyllnad. Osäkra rader markeras för manuell kontroll och raderas inte. Textigenkänningen körs lokalt på enheten. Första gången hämtas OCR-biblioteket och språkmodellen från internet; själva bilden lämnar aldrig enheten. Granska och rätta de avlästa värdena innan du sparar dem som CSV eller startar klockan.
 
-Du kan också använda mobilens inbyggda textskanning: kopiera den skannade tabellen och klistra in den under **Klistra in skannad text**. Tab-separerade kolumner med rubrikerna `Text`, `Tid` och `Färg` stöds. Vanlig inklistrad text kan också läsas radvis; granska alltid resultatet.
+Du kan också kopiera celler direkt från Excel och klistra in dem under **Klistra in skannad text eller Excel-tabell**. Ta med rubrikraden `Text`, `Tid` och `Färg`; Excel kopierar kolumnerna som tab-separerad text. Mobilens inbyggda textskanning kan också kopieras och klistras in där. Granska alltid resultatet.
 
 ## Tester
 

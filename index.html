@@ -48,8 +48,8 @@
         <input id="photo-file" type="file" accept="image/*" capture="environment">
       </label>
       <div class="paste-card">
-        <label class="paste-title" for="scanned-text">Klistra in skannad text</label>
-        <p class="paste-help">Använd kamerans textskanning, kopiera resultatet och klistra in här. Tab-separerade rader fungerar bäst. Även hopslagen semikolonavgränsad tabelltext kan läsas. Du kan också klistra in en övning per rad, till exempel <b>Värm upp 30 röd</b>. Allt granskas innan det används.</p>
+        <label class="paste-title" for="scanned-text">Klistra in skannad text eller Excel-tabell</label>
+        <p class="paste-help">Du kan kopiera celler direkt från Excel och klistra in här — ta med rubrikraden <b>TEXT</b>, <b>TID</b> och <b>FÄRG</b>. Tab-separerade kolumner och en övning per rad läses automatiskt. Du kan även klistra in text från mobilens kameraskanning. Allt granskas innan det används.</p>
         <textarea id="scanned-text" rows="5" autocomplete="off" spellcheck="false" placeholder="Text&#9;Tid&#9;Färg&#10;Värm upp&#9;30&#9;röd"></textarea>
         <button class="paste-button" id="read-pasted-text" type="button">Granska inklistrad text</button>
         <p class="paste-status" id="paste-status" role="status" hidden></p>
