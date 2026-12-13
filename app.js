@@ -35,6 +35,8 @@
   const toggleButton = document.querySelector("#toggle");
   const toggleLabel = document.querySelector("#toggle-label");
   const toggleIcon = document.querySelector("#toggle-icon");
+  const soundToggleButton = document.querySelector("#sound-toggle");
+  const soundToggleLabel = document.querySelector("#sound-toggle-label");
   const skipButton = document.querySelector("#skip");
   const restartButton = document.querySelector("#restart");
   const changeFileButton = document.querySelector("#change-file");
@@ -73,6 +75,9 @@
   let finished = false;
   let lastTick = 0;
   let timerId = null;
+  let soundEnabled = false;
+  let audioContext = null;
+  let nextBeepTime = 0;
   let tesseractPromise = null;
   let pendingImage = null;
   let pendingImageName = "ovningar";
@@ -309,6 +314,24 @@
     return remaining + exercises.slice(index + 1).reduce((sum, exercise) => sum + exercise.duration, 0);
   }
 
+  function playBeep(frequency) {
+    if (!soundEnabled || !audioContext) return;
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const startTime = Math.max(audioContext.currentTime, nextBeepTime);
+    const endTime = startTime + 0.13;
+    nextBeepTime = endTime + 0.04;
+    oscillator.frequency.setValueAtTime(frequency, startTime);
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.09, startTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, endTime);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(startTime);
+    oscillator.stop(endTime);
+  }
+
   function setExerciseContrast(color) {
     exerciseCard.style.backgroundColor = color;
     const colorChannels = getComputedStyle(exerciseCard)
@@ -380,6 +403,7 @@
       finish();
       return;
     }
+    playBeep(1050);
     index += 1;
     remaining = exercises[index].duration;
     render();
@@ -388,8 +412,14 @@
   function tick() {
     if (!running || finished) return;
     const now = performance.now();
+    const previousRemaining = remaining;
     remaining -= (now - lastTick) / 1000;
     lastTick = now;
+    for (const second of [3, 2, 1]) {
+      if (previousRemaining > second && remaining <= second && remaining > 0) {
+        playBeep(660);
+      }
+    }
     while (remaining <= 0 && index < exercises.length - 1) {
       const overflow = remaining;
       advance();
@@ -553,6 +583,30 @@
 
   toggleButton.addEventListener("click", () => {
     if (!finished) setRunning(!running);
+  });
+  soundToggleButton.addEventListener("click", async () => {
+    if (soundEnabled) {
+      soundEnabled = false;
+      soundToggleLabel.textContent = "Ljud av";
+      soundToggleButton.setAttribute("aria-pressed", "false");
+      return;
+    }
+    if (!window.AudioContext) {
+      sessionStatus.textContent = "Ljud stöds inte i den här webbläsaren.";
+      return;
+    }
+    audioContext ??= new window.AudioContext();
+    try {
+      await audioContext.resume();
+    } catch (error) {
+      sessionStatus.textContent = "Kunde inte aktivera ljudet. Kontrollera webbläsarens ljudinställningar.";
+      console.error("Kunde inte aktivera ljudsignalen:", error);
+      return;
+    }
+    soundEnabled = true;
+    soundToggleLabel.textContent = "Ljud på";
+    soundToggleButton.setAttribute("aria-pressed", "true");
+    if (!finished && running) sessionStatus.textContent = "";
   });
   skipButton.addEventListener("click", () => {
     if (!finished) {

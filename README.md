@@ -2,6 +2,8 @@
 
 En fristående, mobilanpassad webbapp som läser en CSV-fil eller en bild av en tabell och visar övningar med nedräkning. Filer och bilder behandlas lokalt i webbläsaren och skickas inte någonstans.
 
+Ljudsignalen är avstängd från början. Slå på den med knappen under övningsrutan för pip vid de sista tre sekunderna och en ljusare signal när nästa övning börjar.
+
 ## CSV-format
 
 Första raden ska innehålla kolumnerna `text`, `tid` och `färg` (rubriken `farg` fungerar också). Tid anges i hela sekunder. Färger kan anges med svenska namn, till exempel `vit`, `svart`, `röd`, `grön`, `blå`, `gul`, `orange`, `lila`, `rosa`, `brun`, `grå`, `turkos`, `ljusblå`, `mörkblå`, `ljusgrön` och `mörkgrön`. CSS-färgnamn fungerar också.
